@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak proyek
+        run: |
+          mkdir "$RUNNER_TEMP/src"
+          unzip -q kasir-omega.zip -d "$RUNNER_TEMP/src"
+          SETTINGS=$(find "$RUNNER_TEMP/src" -maxdepth 3 -name settings.gradle.kts | head -n 1)
+          test -n "$SETTINGS" || { echo "settings.gradle.kts tidak ditemukan"; exit 1; }
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Pasang kunci tanda tangan
+        env:
+          KEYSTORE_B64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "Secret DEBUG_KEYSTORE_BASE64 belum diisi"; exit 1; }
+          mkdir -p "$HOME/.android"
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          cp "$HOME/.android/debug.keystore" "$PROJECT_DIR/debug.keystore"
+          keytool -list -v -keystore "$PROJECT_DIR/debug.keystore" -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Build APK debug
+        run: gradle -p "$PROJECT_DIR" assembleDebug --no-configuration-cache --stacktrace
+
+      - name: Salin APK
+        run: cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" kasir-omega.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kasir-omega-apk
+          path: kasir-omega.apk
+          if-no-files-found: error
