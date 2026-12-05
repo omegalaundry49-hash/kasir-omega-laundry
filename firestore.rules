@@ -1,0 +1,484 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidTimestampsCreate(data) {
+      return data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function hasValidTimestampsUpdate(data, prev) {
+      return data.createdAt == prev.createdAt &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRole(role) {
+      return role in ['OWNER', 'EMPLOYEE'];
+    }
+
+    function isValidUidList(list, maxCount) {
+      return list is list && list.size() >= 1 && list.size() <= maxCount && list[0] is string;
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('laundryId' in data) || (data.laundryId is string && isValidId(data.laundryId))) &&
+             (!('laundryName' in data) || (data.laundryName is string && data.laundryName.size() >= 1 && data.laundryName.size() <= 80)) &&
+             (!('role' in data) || isValidRole(data.role));
+    }
+
+    function isValidLaundry(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidUidList(data.ownerUids, 20) &&
+             isValidUidList(data.memberUids, 100) &&
+             data.memberUids.hasAll(data.ownerUids) &&
+             (!('lastJoinInviteId' in data) || (data.lastJoinInviteId is string && isValidId(data.lastJoinInviteId)));
+    }
+
+    function isValidInvite(data) {
+      return data.laundryId is string && isValidId(data.laundryId) &&
+             data.laundryName is string && data.laundryName.size() >= 1 && data.laundryName.size() <= 80 &&
+             data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 160 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80 &&
+             isValidRole(data.role) &&
+             data.status in ['PENDING', 'ACCEPTED', 'CANCELLED'] &&
+             data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128 &&
+             isValidUidList(data.ownerUids, 20) &&
+             (!('acceptedByUid' in data) || (data.acceptedByUid is string && data.acceptedByUid.size() >= 1 && data.acceptedByUid.size() <= 128));
+    }
+
+    function isValidMember(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.laundryId is string && isValidId(data.laundryId) &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             isValidRole(data.role) &&
+             isValidUidList(data.memberUids, 100) &&
+             isValidUidList(data.ownerUids, 20) &&
+             (!('inviteId' in data) || (data.inviteId is string && isValidId(data.inviteId)));
+    }
+
+    function isValidService(data) {
+      return data.laundryId is string && isValidId(data.laundryId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.price is int && data.price > 0 && data.price <= 100000000 &&
+             data.unit in ['kg', 'pcs'] &&
+             data.active is bool &&
+             isValidUidList(data.memberUids, 100) &&
+             isValidUidList(data.ownerUids, 20);
+    }
+
+    function isValidCustomer(data) {
+      return data.laundryId is string && isValidId(data.laundryId) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.phone is string && data.phone.size() <= 25 &&
+             data.notes is string && data.notes.size() <= 200 &&
+             isValidUidList(data.memberUids, 100) &&
+             isValidUidList(data.ownerUids, 20);
+    }
+
+    function isValidOrder(data) {
+      return data.laundryId is string && isValidId(data.laundryId) &&
+             data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40 &&
+             data.customerId is string && isValidId(data.customerId) &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80 &&
+             data.customerPhone is string && data.customerPhone.size() <= 25 &&
+             data.items is list && data.items.size() >= 1 && data.items.size() <= 20 &&
+             data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 200 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.totalAmount is int && data.totalAmount > 0 && data.totalAmount <= 1000000000 &&
+             data.paidAmount is int && data.paidAmount >= 0 && data.paidAmount <= data.totalAmount &&
+             data.status in ['RECEIVED', 'PROCESSING', 'READY', 'PICKED_UP'] &&
+             data.paymentStatus in ['UNPAID', 'PARTIAL', 'PAID'] &&
+             ((data.paidAmount == 0 && data.paymentStatus == 'UNPAID') ||
+              (data.paidAmount > 0 && data.paidAmount < data.totalAmount && data.paymentStatus == 'PARTIAL') ||
+              (data.paidAmount == data.totalAmount && data.paymentStatus == 'PAID')) &&
+             data.orderDateKey is string && data.orderDateKey.size() == 10 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             isValidUidList(data.memberUids, 100) &&
+             isValidUidList(data.ownerUids, 20);
+    }
+
+    function isValidFinanceEntry(data) {
+      return data.laundryId is string && isValidId(data.laundryId) &&
+             data.type in ['INCOME', 'EXPENSE'] &&
+             data.source in ['ORDER_PAYMENT', 'OTHER_INCOME', 'EXPENSE'] &&
+             ((data.source == 'EXPENSE' && data.type == 'EXPENSE') ||
+              (data.source in ['ORDER_PAYMENT', 'OTHER_INCOME'] && data.type == 'INCOME')) &&
+             data.amount is int && data.amount > 0 && data.amount <= 1000000000 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+             data.dateKey is string && data.dateKey.size() == 10 &&
+             (!('orderId' in data) || (data.orderId is string && isValidId(data.orderId))) &&
+             (!('orderNumber' in data) || (data.orderNumber is string && data.orderNumber.size() <= 40)) &&
+             (!('customerName' in data) || (data.customerName is string && data.customerName.size() <= 80)) &&
+             (!('orderCreatedByUid' in data) || (data.orderCreatedByUid is string && data.orderCreatedByUid.size() >= 1 && data.orderCreatedByUid.size() <= 128)) &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+             isValidUidList(data.ownerUids, 20) &&
+             isValidUidList(data.visibleToUids, 100) &&
+             data.visibleToUids.hasAll(data.ownerUids);
+    }
+
+    // Verified email matches invite email
+    function isInviteRecipient(inv) {
+      return request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             request.auth.token.email.lower() == inv.invitedEmail;
+    }
+
+    // 1. User profiles
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+                       hasValidTimestampsCreate(incoming()) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == existing().uid &&
+                       hasValidTimestampsUpdate(incoming(), existing()) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'displayName', 'laundryId', 'laundryName', 'role', 'createdAt', 'updatedAt']) &&
+                       (
+                         // Branch A: Update profile name/email only without changing laundry binding or role
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])) ||
+                         // Branch B: Bind to a laundry whose members subcollection contains this user with matching role
+                         (
+                           'laundryId' in incoming() &&
+                           'role' in incoming() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['laundryId', 'laundryName', 'role', 'displayName', 'updatedAt']) &&
+                           existsAfter(/databases/$(database)/documents/laundries/$(incoming().laundryId)/members/$(userId)) &&
+                           getAfter(/databases/$(database)/documents/laundries/$(incoming().laundryId)/members/$(userId)).data.role == incoming().role
+                         ) ||
+                         // Branch C: Clear laundry binding (leaving or switching)
+                         (
+                           !('laundryId' in incoming()) &&
+                           !('role' in incoming()) &&
+                           !('laundryName' in incoming()) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['laundryId', 'laundryName', 'role', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Team invitations
+    match /invites/{inviteId} {
+      allow get, list: if isSignedIn() && (
+        request.auth.uid in existing().ownerUids ||
+        existing().invitedByUid == request.auth.uid ||
+        isInviteRecipient(existing())
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidInvite(incoming()) &&
+                       incoming().keys().hasAll(['laundryId', 'laundryName', 'invitedEmail', 'memberName', 'role', 'status', 'invitedByUid', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['laundryId', 'laundryName', 'invitedEmail', 'memberName', 'role', 'status', 'invitedByUid', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                       hasValidTimestampsCreate(incoming()) &&
+                       incoming().invitedByUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       request.auth.uid in incoming().ownerUids &&
+                       request.auth.uid in get(/databases/$(database)/documents/laundries/$(incoming().laundryId)).data.ownerUids;
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidInvite(incoming()) &&
+                       hasValidTimestampsUpdate(incoming(), existing()) &&
+                       incoming().laundryId == existing().laundryId &&
+                       incoming().invitedEmail == existing().invitedEmail &&
+                       incoming().invitedByUid == existing().invitedByUid &&
+                       incoming().role == existing().role &&
+                       (
+                         // Owner cancels or syncs ownerUids
+                         (request.auth.uid in existing().ownerUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'ownerUids', 'laundryName', 'updatedAt'])) ||
+                         // Invited user accepts pending invite
+                         (isInviteRecipient(existing()) &&
+                          existing().status == 'PENDING' &&
+                          incoming().status == 'ACCEPTED' &&
+                          incoming().acceptedByUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedByUid', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(inviteId) && request.auth.uid in existing().ownerUids;
+    }
+
+    // 3. Laundry workspaces
+    match /laundries/{laundryId} {
+      allow get: if isSignedIn() && isValidId(laundryId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(laundryId) &&
+                       isValidLaundry(incoming()) &&
+                       incoming().keys().hasAll(['name', 'ownerUids', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'ownerUids', 'memberUids', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       hasValidTimestampsCreate(incoming()) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().ownerUids == [request.auth.uid] &&
+                       incoming().memberUids == [request.auth.uid];
+
+      allow update: if isSignedIn() &&
+                       isValidId(laundryId) &&
+                       isValidLaundry(incoming()) &&
+                       hasValidTimestampsUpdate(incoming(), existing()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       (
+                         // Owner updates name or manages members
+                         (request.auth.uid in existing().ownerUids &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'ownerUids', 'memberUids', 'updatedAt'])) ||
+                         // Invited user joins laundry using a valid pending invite
+                         (
+                           'lastJoinInviteId' in incoming() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['ownerUids', 'memberUids', 'lastJoinInviteId', 'updatedAt']) &&
+                           !(request.auth.uid in existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           isInviteRecipient(get(/databases/$(database)/documents/invites/$(incoming().lastJoinInviteId)).data) &&
+                           get(/databases/$(database)/documents/invites/$(incoming().lastJoinInviteId)).data.laundryId == laundryId &&
+                           get(/databases/$(database)/documents/invites/$(incoming().lastJoinInviteId)).data.status == 'PENDING' &&
+                           (
+                             (get(/databases/$(database)/documents/invites/$(incoming().lastJoinInviteId)).data.role == 'OWNER' &&
+                              request.auth.uid in incoming().ownerUids &&
+                              incoming().ownerUids.hasAll(existing().ownerUids) &&
+                              incoming().ownerUids.size() == existing().ownerUids.size() + 1) ||
+                             (get(/databases/$(database)/documents/invites/$(incoming().lastJoinInviteId)).data.role == 'EMPLOYEE' &&
+                              incoming().ownerUids == existing().ownerUids)
+                           )
+                         )
+                       );
+
+      allow delete: if false;
+
+      // 3a. Members subcollection
+      match /members/{memberUid} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(memberUid) &&
+                         isValidMember(incoming()) &&
+                         incoming().uid == memberUid &&
+                         incoming().laundryId == laundryId &&
+                         incoming().keys().hasAll(['uid', 'laundryId', 'email', 'name', 'role', 'memberUids', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['uid', 'laundryId', 'email', 'name', 'role', 'memberUids', 'ownerUids', 'inviteId', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsCreate(incoming()) &&
+                         (
+                           // Founding owner creating own membership alongside laundry
+                           (memberUid == request.auth.uid &&
+                            incoming().role == 'OWNER' &&
+                            request.auth.uid in getAfter(/databases/$(database)/documents/laundries/$(laundryId)).data.ownerUids &&
+                            !('inviteId' in incoming())) ||
+                           // Invited user creating own membership via valid PENDING invite
+                           (memberUid == request.auth.uid &&
+                            'inviteId' in incoming() &&
+                            isInviteRecipient(get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data) &&
+                            get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.laundryId == laundryId &&
+                            get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.status == 'PENDING' &&
+                            get(/databases/$(database)/documents/invites/$(incoming().inviteId)).data.role == incoming().role &&
+                            request.auth.uid in getAfter(/databases/$(database)/documents/laundries/$(laundryId)).data.memberUids)
+                         );
+
+        allow update: if isSignedIn() &&
+                         isValidId(memberUid) &&
+                         isValidMember(incoming()) &&
+                         hasValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().uid == existing().uid &&
+                         incoming().laundryId == existing().laundryId &&
+                         incoming().email == existing().email &&
+                         request.auth.uid in existing().ownerUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'memberUids', 'ownerUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() &&
+                         isValidId(memberUid) &&
+                         request.auth.uid in existing().ownerUids &&
+                         memberUid != request.auth.uid;
+      }
+
+      // 3b. Services subcollection
+      match /services/{serviceId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(serviceId) &&
+                         isValidService(incoming()) &&
+                         incoming().laundryId == laundryId &&
+                         incoming().keys().hasAll(['laundryId', 'name', 'price', 'unit', 'active', 'memberUids', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['laundryId', 'name', 'price', 'unit', 'active', 'memberUids', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsCreate(incoming()) &&
+                         request.auth.uid in incoming().ownerUids &&
+                         request.auth.uid in get(/databases/$(database)/documents/laundries/$(laundryId)).data.ownerUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(serviceId) &&
+                         isValidService(incoming()) &&
+                         hasValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().laundryId == existing().laundryId &&
+                         request.auth.uid in existing().ownerUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'price', 'unit', 'active', 'memberUids', 'ownerUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(serviceId) && request.auth.uid in existing().ownerUids;
+      }
+
+      // 3c. Customers subcollection
+      match /customers/{customerId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(customerId) &&
+                         isValidCustomer(incoming()) &&
+                         incoming().laundryId == laundryId &&
+                         incoming().keys().hasAll(['laundryId', 'name', 'phone', 'notes', 'memberUids', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['laundryId', 'name', 'phone', 'notes', 'memberUids', 'ownerUids', 'createdAt', 'updatedAt']) &&
+                         hasValidTimestampsCreate(incoming()) &&
+                         request.auth.uid in incoming().memberUids &&
+                         request.auth.uid in get(/databases/$(database)/documents/laundries/$(laundryId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(customerId) &&
+                         isValidCustomer(incoming()) &&
+                         hasValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().laundryId == existing().laundryId &&
+                         request.auth.uid in existing().memberUids &&
+                         (
+                           (request.auth.uid in existing().ownerUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'notes', 'memberUids', 'ownerUids', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'notes', 'updatedAt'])
+                         );
+
+        allow delete: if isSignedIn() && isValidId(customerId) && request.auth.uid in existing().ownerUids;
+      }
+
+      // 3d. Orders subcollection
+      match /orders/{orderId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(orderId) &&
+                         isValidOrder(incoming()) &&
+                         incoming().laundryId == laundryId &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'laundryId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+                           'items', 'itemsSummary', 'notes', 'totalAmount', 'paidAmount',
+                           'status', 'paymentStatus', 'orderDateKey', 'createdByUid', 'createdByName',
+                           'memberUids', 'ownerUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'laundryId', 'orderNumber', 'customerId', 'customerName', 'customerPhone',
+                           'items', 'itemsSummary', 'notes', 'totalAmount', 'paidAmount',
+                           'status', 'paymentStatus', 'orderDateKey', 'createdByUid', 'createdByName',
+                           'memberUids', 'ownerUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsCreate(incoming()) &&
+                         request.auth.uid in incoming().memberUids &&
+                         request.auth.uid in get(/databases/$(database)/documents/laundries/$(laundryId)).data.memberUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(orderId) &&
+                         isValidOrder(incoming()) &&
+                         hasValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().laundryId == existing().laundryId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         request.auth.uid in existing().memberUids &&
+                         (
+                           (request.auth.uid in existing().ownerUids &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'paymentStatus', 'notes', 'memberUids', 'ownerUids', 'updatedAt'])) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidAmount', 'paymentStatus', 'updatedAt'])
+                         );
+
+        allow delete: if isSignedIn() && isValidId(orderId) && request.auth.uid in existing().ownerUids;
+      }
+
+      // 3e. Finance entries subcollection
+      // Employee can ONLY read ORDER_PAYMENT entries for orders they recorded (visibleToUids).
+      // OTHER_INCOME and EXPENSE have visibleToUids == ownerUids only.
+      match /finance_entries/{entryId} {
+        allow get, list: if isSignedIn() && request.auth.uid in existing().visibleToUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(entryId) &&
+                         isValidFinanceEntry(incoming()) &&
+                         incoming().laundryId == laundryId &&
+                         incoming().createdByUid == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'laundryId', 'type', 'source', 'amount', 'description', 'dateKey',
+                           'createdByUid', 'createdByName', 'ownerUids', 'visibleToUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'laundryId', 'type', 'source', 'amount', 'description', 'dateKey',
+                           'orderId', 'orderNumber', 'customerName', 'orderCreatedByUid',
+                           'createdByUid', 'createdByName', 'ownerUids', 'visibleToUids', 'createdAt', 'updatedAt'
+                         ]) &&
+                         hasValidTimestampsCreate(incoming()) &&
+                         incoming().ownerUids == get(/databases/$(database)/documents/laundries/$(laundryId)).data.ownerUids &&
+                         (
+                           // Case A: Order payment (owner or employee who is a laundry member, recording payment on an existing/batched order)
+                           (incoming().source == 'ORDER_PAYMENT' &&
+                            incoming().type == 'INCOME' &&
+                            'orderId' in incoming() &&
+                            'orderCreatedByUid' in incoming() &&
+                            request.auth.uid in get(/databases/$(database)/documents/laundries/$(laundryId)).data.memberUids &&
+                            existsAfter(/databases/$(database)/documents/laundries/$(laundryId)/orders/$(incoming().orderId)) &&
+                            incoming().orderCreatedByUid == getAfter(/databases/$(database)/documents/laundries/$(laundryId)/orders/$(incoming().orderId)).data.createdByUid &&
+                            incoming().visibleToUids.hasAll(incoming().ownerUids) &&
+                            incoming().orderCreatedByUid in incoming().visibleToUids &&
+                            incoming().visibleToUids.size() <= incoming().ownerUids.size() + 1) ||
+                           // Case B: Other income or Expense (OWNER ONLY; visibleToUids strictly equals ownerUids)
+                           (incoming().source in ['OTHER_INCOME', 'EXPENSE'] &&
+                            request.auth.uid in get(/databases/$(database)/documents/laundries/$(laundryId)).data.ownerUids &&
+                            incoming().visibleToUids == incoming().ownerUids)
+                         );
+
+        allow update: if isSignedIn() &&
+                         isValidId(entryId) &&
+                         isValidFinanceEntry(incoming()) &&
+                         hasValidTimestampsUpdate(incoming(), existing()) &&
+                         incoming().laundryId == existing().laundryId &&
+                         incoming().createdByUid == existing().createdByUid &&
+                         incoming().source == existing().source &&
+                         incoming().type == existing().type &&
+                         request.auth.uid in existing().ownerUids &&
+                         incoming().visibleToUids.hasAll(incoming().ownerUids) &&
+                         (incoming().source == 'ORDER_PAYMENT' || incoming().visibleToUids == incoming().ownerUids) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['amount', 'description', 'dateKey', 'ownerUids', 'visibleToUids', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(entryId) && request.auth.uid in existing().ownerUids;
+      }
+    }
+  }
+}

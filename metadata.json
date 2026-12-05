@@ -1,0 +1,6 @@
+{
+  "name": "Kasir Omega",
+  "description": "Aplikasi kasir Omega Laundry Express dengan sinkronisasi cloud, manajemen layanan, pelanggan, pesanan, cicilan, keuangan, nota WhatsApp, dan ekspor Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

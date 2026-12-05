@@ -1,0 +1,198 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Google user profile and active laundry workspace pointer.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "email": { "type": "string", "description": "Lowercase Google email address." },
+        "displayName": { "type": "string", "description": "Display name shown in app." },
+        "laundryId": { "type": "string", "description": "Active laundry workspace ID (optional until onboarded)." },
+        "laundryName": { "type": "string", "description": "Cached active laundry name (optional)." },
+        "role": { "type": "string", "enum": ["OWNER", "EMPLOYEE"], "description": "Active role in the laundry." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "Laundry": {
+      "title": "Laundry",
+      "description": "Isolated laundry business workspace supporting multiple owners and employees.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Laundry display name." },
+        "ownerUids": { "type": "array", "description": "UIDs of owners (Pemilik)." },
+        "memberUids": { "type": "array", "description": "UIDs of all active owners and employees." },
+        "createdByUid": { "type": "string", "description": "UID of founding owner." },
+        "lastJoinInviteId": { "type": "string", "description": "Invite ID used during last member join (optional)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerUids", "memberUids", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "LaundryInvite": {
+      "title": "LaundryInvite",
+      "description": "Email-verified invitation to join a laundry as OWNER or EMPLOYEE.",
+      "type": "object",
+      "properties": {
+        "laundryId": { "type": "string" },
+        "laundryName": { "type": "string" },
+        "invitedEmail": { "type": "string" },
+        "memberName": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "EMPLOYEE"] },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "CANCELLED"] },
+        "invitedByUid": { "type": "string" },
+        "acceptedByUid": { "type": "string" },
+        "ownerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["laundryId", "laundryName", "invitedEmail", "memberName", "role", "status", "invitedByUid", "ownerUids", "createdAt", "updatedAt"]
+    },
+    "LaundryMember": {
+      "title": "LaundryMember",
+      "description": "Member profile and role inside a laundry workspace.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "laundryId": { "type": "string" },
+        "email": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string", "enum": ["OWNER", "EMPLOYEE"] },
+        "memberUids": { "type": "array" },
+        "ownerUids": { "type": "array" },
+        "inviteId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "laundryId", "email", "name", "role", "memberUids", "ownerUids", "createdAt", "updatedAt"]
+    },
+    "LaundryService": {
+      "title": "LaundryService",
+      "description": "Service catalog item with price, unit (kg/pcs), and active toggle.",
+      "type": "object",
+      "properties": {
+        "laundryId": { "type": "string" },
+        "name": { "type": "string" },
+        "price": { "type": "integer" },
+        "unit": { "type": "string", "enum": ["kg", "pcs"] },
+        "active": { "type": "boolean" },
+        "memberUids": { "type": "array" },
+        "ownerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["laundryId", "name", "price", "unit", "active", "memberUids", "ownerUids", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer directory record for a laundry.",
+      "type": "object",
+      "properties": {
+        "laundryId": { "type": "string" },
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "notes": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "ownerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["laundryId", "name", "phone", "notes", "memberUids", "ownerUids", "createdAt", "updatedAt"]
+    },
+    "LaundryOrder": {
+      "title": "LaundryOrder",
+      "description": "Laundry order with line items, workflow status, and partial/full payment tracking.",
+      "type": "object",
+      "properties": {
+        "laundryId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerId": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "items": { "type": "array" },
+        "itemsSummary": { "type": "string" },
+        "notes": { "type": "string" },
+        "totalAmount": { "type": "integer" },
+        "paidAmount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["RECEIVED", "PROCESSING", "READY", "PICKED_UP"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PARTIAL", "PAID"] },
+        "orderDateKey": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "memberUids": { "type": "array" },
+        "ownerUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "laundryId", "orderNumber", "customerId", "customerName", "customerPhone",
+        "items", "itemsSummary", "notes", "totalAmount", "paidAmount",
+        "status", "paymentStatus", "orderDateKey", "createdByUid", "createdByName",
+        "memberUids", "ownerUids", "createdAt", "updatedAt"
+      ]
+    },
+    "FinanceEntry": {
+      "title": "FinanceEntry",
+      "description": "Income or expense record; order payments are visible to owners and the recording employee, while expenses and other income are owner-only.",
+      "type": "object",
+      "properties": {
+        "laundryId": { "type": "string" },
+        "type": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+        "source": { "type": "string", "enum": ["ORDER_PAYMENT", "OTHER_INCOME", "EXPENSE"] },
+        "amount": { "type": "integer" },
+        "description": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "orderId": { "type": "string" },
+        "orderNumber": { "type": "string" },
+        "customerName": { "type": "string" },
+        "orderCreatedByUid": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdByName": { "type": "string" },
+        "ownerUids": { "type": "array" },
+        "visibleToUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "laundryId", "type", "source", "amount", "description", "dateKey",
+        "createdByUid", "createdByName", "ownerUids", "visibleToUids", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profile and active laundry binding."
+    },
+    "/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/LaundryInvite" },
+      "description": "Pending and accepted invitations to join a laundry."
+    },
+    "/laundries/{laundryId}": {
+      "schema": { "$ref": "#/entities/Laundry" },
+      "description": "Isolated laundry workspace root document."
+    },
+    "/laundries/{laundryId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/LaundryMember" },
+      "description": "Team members (multiple owners and employees) of the laundry."
+    },
+    "/laundries/{laundryId}/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/LaundryService" },
+      "description": "Service catalog and pricing."
+    },
+    "/laundries/{laundryId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory."
+    },
+    "/laundries/{laundryId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/LaundryOrder" },
+      "description": "Laundry orders with workflow status and partial/full payment tracking."
+    },
+    "/laundries/{laundryId}/finance_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/FinanceEntry" },
+      "description": "Financial ledger for order payments, other income, and expenses."
+    }
+  }
+}
